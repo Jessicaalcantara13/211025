@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plan de Implementación de Presupuestos - Ryse Medica</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+    <script src="https://cdn.jsdelivr.net/npm/date-fns"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony -->
+    <!-- Application Structure Plan: La aplicación está diseñada como un panel de control de una sola página con un flujo narrativo descendente. Comienza con un resumen ejecutivo (tarjetas de métricas clave) para captar la atención de la junta. El elemento central es una línea de tiempo interactiva tipo Gantt que visualiza la duración y secuencia de las 8 fases. Al hacer clic en una fase de la línea de tiempo, se actualiza dinámicamente una sección de detalles dedicada, permitiendo una exploración profunda sin perder el contexto general. Esta estructura fue elegida porque presenta la información de lo general a lo específico, un flujo ideal para audiencias ejecutivas, y transforma un plan estático en una herramienta de presentación atractiva y fácil de navegar. -->
+    <!-- Visualization & Content Choices: 
+         1. Resumen del Proyecto -> Informar -> Tarjetas de métricas clave (HTML/Tailwind) -> Estático -> Ofrecer un panorama rápido de los hitos principales del proyecto -> HTML/CSS.
+         2. Cronograma del Proyecto -> Visualizar Cambio y Secuencia -> Gráfico de barras horizontales (Gantt) -> Clic en una fase -> Proporcionar una visión clara de la duración y el cronograma de cada fase, actuando como el navegador principal de la aplicación -> Chart.js/Canvas.
+         3. Detalles de Fase -> Informar en Profundidad -> Bloque de texto dinámico -> El contenido se actualiza al hacer clic en el gráfico -> Presentar los objetivos y entregables específicos de cada fase de manera clara y enfocada, evitando la sobrecarga de información -> Vanilla JS + HTML.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF8;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 1200px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 150px;
+            max-height: 200px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 200px;
+            }
+        }
+        .phase-card {
+            transition: all 0.3s ease-in-out;
+            border-color: transparent;
+        }
+        .phase-card.active {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border-color: #6D28D9;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .budget-input {
+            width: 100%;
+            border: none;
+            background-color: transparent;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        .budget-input:focus {
+            outline: none;
+            background-color: #f0f0f0;
+            box-shadow: 0 0 0 2px #c7d2fe;
+        }
+        .budget-input.amount {
+            text-align: right;
+        }
+        .budget-input.category {
+            font-weight: 600;
+            color: #1f2937;
+        }
+        .delete-btn {
+            background: none;
+            border: none;
+            color: #ef4444;
+            cursor: pointer;
+            opacity: 0.5;
+            transition: opacity 0.2s;
+        }
+        .delete-btn:hover {
+            opacity: 1;
+        }
+        .add-btn {
+            background-color: #e0e7ff;
+            color: #4338ca;
+            border: none;
+            padding: 4px 8px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            border-radius: 9999px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .add-btn:hover {
+             background-color: #c7d2fe;
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <main class="container mx-auto px-4 py-8 md:py-12">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-900">Implementación del Proceso de Gestión Presupuestaria</h1>
+            <p class="mt-3 text-lg text-gray-600">Plan de Implementación Estratégica para <span class="font-semibold text-purple-700">Ryse Medica</span></p>
+        </header>
+
+        <section class="text-center mb-12">
+             <p class="max-w-3xl mx-auto text-gray-700">
+                Este plan detalla la implementación escalonada del área de presupuestos, un pilar fundamental solicitado por la junta directiva para fortalecer el control financiero y la rentabilidad. A continuación, se presenta el cronograma interactivo de las 8 fases diseñadas para construir una cultura financiera sólida y sostenible en la organización.
+             </p>
+        </section>
+        
+        <section id="timeline" class="mb-12">
+            <h2 class="text-2xl font-bold text-center mb-6 text-gray-900">Línea de Tiempo del Proyecto</h2>
+            <div class="chart-container">
+                <canvas id="ganttChart"></canvas>
+            </div>
+        </section>
+
+        <section id="phase-details">
+            <h2 class="text-2xl font-bold text-center mb-8 text-gray-900">Detalles de la Fase</h2>
+            
+            <!-- Recuadro para la información de la fase -->
+            <div id="details-content-wrapper" class="max-w-4xl mx-auto bg-white p-8 rounded-xl shadow-lg border border-gray-200">
+                <div id="details-content" class="fade-in">
+                    <div class="flex items-start space-x-4">
+                        <div class="flex-shrink-0 w-16 h-16 bg-purple-100 text-purple-700 rounded-full flex items-center justify-center">
+                            <span id="phase-icon" class="text-3xl font-bold">1</span>
+                        </div>
+                        <div class="flex-grow">
+                            <h3 id="phase-title" class="text-2xl font-bold text-gray-900"></h3>
+                            <p id="phase-date" class="text-md font-medium text-purple-600 mt-1"></p>
+                            <p id="phase-description" class="mt-4 text-gray-700 leading-relaxed"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tabla de presupuesto general -->
+        <section id="budget-section" class="max-w-4xl mx-auto mt-12 mb-12">
+            <h2 class="text-2xl font-bold text-center mb-8 text-gray-900">Presupuesto General del Proyecto</h2>
+            <div class="overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                <table class="min-w-full bg-white">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Centro de Costos</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Monto Presupuestado</th>
+                            <th scope="col" class="w-12 px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="budget-table-body" class="bg-white">
+                        <!-- Las filas del presupuesto se insertarán aquí dinámicamente -->
+                    </tbody>
+                    <tfoot id="budget-table-foot">
+                        <!-- El total se insertará aquí dinámicamente -->
+                    </tfoot>
+                </table>
+            </div>
+            <div class="mt-4 text-center">
+                 <button id="add-category-btn" class="bg-purple-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-purple-700 transition-colors">
+                     <i class="fas fa-plus mr-2"></i>Añadir Nueva Categoría
+                 </button>
+             </div>
+        </section>
+        
+    </main>
+
+    <footer class="text-center py-6 mt-12 border-t border-gray-200">
+        <p class="text-sm text-gray-500">&copy; 2025 Ryse Medica - Plan de Implementación de Presupuestos.</p>
+    </footer>
+
+    <script>
+        const phaseData = [
+            { id: 0, title: "Fase 1: Cimientos Estratégicos", date: "Agosto 2025", description: "Se establecen las bases del proceso, unificando la visión de la alta dirección sobre el presupuesto como herramienta clave. Se elabora la primera versión del presupuesto (Ago-Dic 2025) en colaboración directa con los líderes de cada área.", start: '2025-08-01', end: '2025-08-31', color: 'rgba(109, 40, 217, 0.7)' },
+            { id: 1, title: "Fase 2: Radiografía Financiera", date: "Septiembre 2025", description: "Analizamos a fondo los gastos históricos y procesos actuales para obtener una imagen clara y detallada de la situación financiera, identificando tendencias y áreas críticas para validar las propuestas iniciales.", start: '2025-09-01', end: '2025-09-30', color: 'rgba(5, 150, 105, 0.7)' },
+            { id: 2, title: "Fase 3: Reglas Claras", date: "Octubre - Noviembre 2025", description: "Se establecen y estandarizan las políticas, plantillas y roles para la preparación del presupuesto anual 2026. El objetivo es asegurar que todo el equipo trabaje de forma unificada bajo un proceso consistente y claro.", start: '2025-10-01', end: '2025-11-30', color: 'rgba(217, 119, 6, 0.7)' },
+            { id: 3, title: "Fase 4: Puesta en Marcha", date: "Diciembre 2025 - Febrero 2026", description: "El presupuesto anual 2026 se carga por primera vez en el sistema ERP SAP. El nuevo modelo se pone a prueba, permitiendo ajustar y perfeccionar el proceso en un escenario real antes del inicio del ejercicio.", start: '2025-12-01', end: '2026-02-28', color: 'rgba(29, 78, 216, 0.7)' },
+            { id: 4, title: "Fase 5: Control Inteligente", date: "Marzo 2026", description: "El presupuesto cobra vida en el sistema. Se activan notificaciones automáticas y alertas en tiempo real para informar a los líderes sobre el avance de sus gastos, permitiendo una toma de decisiones proactiva.", start: '2026-03-01', end: '2026-03-31', color: 'rgba(190, 24, 93, 0.7)' },
+            { id: 5, title: "Fase 6: Ajustando el Rumbo", date: "Abril - Junio 2026", description: "Se establece la disciplina de seguimiento. Se analizan las primeras desviaciones para refinar las metodologías de control y planeación, convirtiendo los datos en un diagnóstico para la acción de cara al segundo semestre.", start: '2026-04-01', end: '2026-06-30', color: 'rgba(217, 70, 239, 0.7)' },
+            { id: 6, title: "Fase 7: Disciplina Asegurada", date: "Agosto 2026", description: "Se implementa la directiva de bloqueo automático en el sistema. Las transacciones que rebasan el saldo disponible quedan restringidas, formalizando el control y requiriendo autorización para cualquier modificación.", start: '2026-07-01', end: '2026-08-31', color: 'rgba(220, 38, 38, 0.7)' },
+            { id: 7, title: "Fase 8: Cultura Financiera", date: "Septiembre - Octubre 2026", description: "Se inicia la preparación del presupuesto 2027 directamente en SAP. Las áreas ejecutan el ciclo con mayor agilidad y precisión, confirmando la institucionalización y madurez del nuevo modelo de gestión financiera.", start: '2026-09-01', end: '2026-10-31', color: 'rgba(100, 116, 139, 0.7)' },
+        ];
+
+        let budgetData = [
+            { category: 'Personal', items: [ { costCenter: 'sueldos', amount: 4200000 }, { costCenter: 'prestaciones', amount: 1100000 }, { costCenter: 'finiquitos', amount: 350000 }, { costCenter: 'previsión social', amount: 450000 } ] },
+            { category: 'Operaciones y Ventas', items: [ { costCenter: 'Gastos de venta', amount: 680000 }, { costCenter: 'comisiones edenred', amount: 45000 }, { costCenter: 'viáticos', amount: 220000 }, { costCenter: 'mensajeria', amount: 85000 } ] },
+            { category: 'Servicios y Administración', items: [ { costCenter: 'servicios administrativos', amount: 320000 }, { costCenter: 'honorarios', amount: 480000 }, { costCenter: 'servicios de vigilancia', amount: 350000 }, { costCenter: 'impuestos locales', amount: 130000 }, { costCenter: 'no deducibles', amount: 95000 } ] },
+            { category: 'Activos y Mantenimiento', items: [ { costCenter: 'mantenimiento', amount: 250000 }, { costCenter: 'arrendamientos bienes inmuebles', amount: 1200000 }, { costCenter: 'arrendamientos bienes muebles', amount: 180000 } ] },
+            { category: 'Equipo Médico', items: [ { costCenter: 'arrendamientos equipo medico', amount: 850000 }, { costCenter: 'instrumental medico', amount: 950000 }, { costCenter: 'equipo menor', amount: 150000 }, { costCenter: 'biomedica', amount: 280000 } ] },
+            { category: 'Inversión y Estrategia', items: [ { costCenter: 'depreciaciones y amortizaciones', amount: 750000 }, { costCenter: 'proyectos y estrategias', amount: 500000 }, { costCenter: 'capex equipo de computo', amount: 900000 } ] }
+        ];
+
+        const phaseIconEl = document.getElementById('phase-icon');
+        const phaseTitleEl = document.getElementById('phase-title');
+        const phaseDateEl = document.getElementById('phase-date');
+        const phaseDescriptionEl = document.getElementById('phase-description');
+        const detailsWrapper = document.getElementById('details-content-wrapper');
+        const detailsContent = document.getElementById('details-content');
+        const budgetTableBody = document.getElementById('budget-table-body');
+        const budgetTableFoot = document.getElementById('budget-table-foot');
+        const addCategoryBtn = document.getElementById('add-category-btn');
+
+        let activePhaseId = 0;
+
+        function updateDetails(phaseId) {
+            if (phaseId === null || phaseId === undefined) return;
+            const phase = phaseData[phaseId];
+            if (!phase) return;
+            activePhaseId = phase.id;
+            detailsContent.classList.remove('fade-in');
+            setTimeout(() => {
+                phaseIconEl.textContent = phase.id + 1;
+                phaseTitleEl.textContent = phase.title;
+                phaseDateEl.textContent = phase.date;
+                phaseDescriptionEl.textContent = phase.description;
+                detailsWrapper.style.borderColor = phase.color.replace('0.7', '1');
+                detailsContent.classList.add('fade-in');
+            }, 150);
+        }
+
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(value);
+        }
+
+        function updateTotal() {
+            const totalAmount = budgetData.reduce((total, group) => {
+                return total + group.items.reduce((groupTotal, item) => groupTotal + item.amount, 0);
+            }, 0);
+
+            budgetTableFoot.innerHTML = `
+                <tr class="bg-gray-200 font-bold">
+                    <td class="px-6 py-4 text-left text-sm text-gray-900 uppercase">Total General</td>
+                    <td class="px-6 py-4 text-right text-sm text-gray-900">${formatCurrency(totalAmount)}</td>
+                    <td></td>
+                </tr>
+            `;
+        }
+        
+        function renderBudgetTable() {
+            budgetTableBody.innerHTML = ''; 
+
+            budgetData.forEach((group, groupIndex) => {
+                const categoryRow = document.createElement('tr');
+                categoryRow.className = 'bg-gray-50 border-t border-b border-gray-200';
+                
+                const categoryCell = document.createElement('td');
+                categoryCell.className = "px-6 py-2";
+                const categoryInput = document.createElement('input');
+                categoryInput.type = 'text';
+                categoryInput.value = group.category;
+                categoryInput.className = 'budget-input category';
+                categoryInput.addEventListener('input', (e) => budgetData[groupIndex].category = e.target.value);
+                categoryCell.appendChild(categoryInput);
+
+                const actionCell = document.createElement('td');
+                actionCell.className = "px-6 py-2 text-right";
+                const deleteCategoryBtn = document.createElement('button');
+                deleteCategoryBtn.innerHTML = '<i class="fas fa-trash-alt"></i>';
+                deleteCategoryBtn.className = 'delete-btn';
+                deleteCategoryBtn.title = 'Borrar categoría';
+                deleteCategoryBtn.onclick = () => {
+                    budgetData.splice(groupIndex, 1);
+                    rerender();
+                };
+                actionCell.appendChild(deleteCategoryBtn);
+                
+                categoryRow.appendChild(categoryCell);
+                categoryRow.appendChild(actionCell);
+                categoryRow.insertCell(); // Empty cell for alignment
+
+                budgetTableBody.appendChild(categoryRow);
+
+                group.items.forEach((item, itemIndex) => {
+                    const itemRow = document.createElement('tr');
+                    
+                    const costCenterCell = document.createElement('td');
+                    costCenterCell.className = 'pl-10 pr-6 py-2 whitespace-nowrap text-sm text-gray-600';
+                    const costCenterInput = document.createElement('input');
+                    costCenterInput.type = 'text';
+                    costCenterInput.value = item.costCenter;
+                    costCenterInput.className = 'budget-input';
+                    costCenterInput.addEventListener('input', (e) => budgetData[groupIndex].items[itemIndex].costCenter = e.target.value);
+                    costCenterCell.appendChild(costCenterInput);
+
+                    const amountCell = document.createElement('td');
+                    amountCell.className = 'px-6 py-2 whitespace-nowrap text-sm text-gray-800 font-medium';
+                    const amountInput = document.createElement('input');
+                    amountInput.type = 'number';
+                    amountInput.value = item.amount;
+                    amountInput.className = 'budget-input amount';
+                    amountInput.addEventListener('input', (e) => {
+                        budgetData[groupIndex].items[itemIndex].amount = parseFloat(e.target.value) || 0;
+                        updateTotal();
+                    });
+                    amountCell.appendChild(amountInput);
+
+                    const deleteItemCell = document.createElement('td');
+                    deleteItemCell.className = 'px-6 py-2 text-center';
+                    const deleteItemBtn = document.createElement('button');
+                    deleteItemBtn.innerHTML = '<i class="fas fa-times"></i>';
+                    deleteItemBtn.className = 'delete-btn';
+                    deleteItemBtn.title = 'Borrar concepto';
+                    deleteItemBtn.onclick = () => {
+                        budgetData[groupIndex].items.splice(itemIndex, 1);
+                        rerender();
+                    };
+                    deleteItemCell.appendChild(deleteItemBtn);
+
+                    itemRow.appendChild(costCenterCell);
+                    itemRow.appendChild(amountCell);
+                    itemRow.appendChild(deleteItemCell);
+                    budgetTableBody.appendChild(itemRow);
+                });
+
+                const addItemRow = document.createElement('tr');
+                const addItemCell = document.createElement('td');
+                addItemCell.colSpan = 3;
+                addItemCell.className = 'pl-10 py-2';
+                const addItemBtn = document.createElement('button');
+                addItemBtn.innerHTML = '<i class="fas fa-plus fa-xs mr-2"></i>Añadir Concepto';
+                addItemBtn.className = 'add-btn';
+                addItemBtn.onclick = () => {
+                    budgetData[groupIndex].items.push({ costCenter: 'Nuevo Concepto', amount: 0 });
+                    rerender();
+                };
+                addItemCell.appendChild(addItemBtn);
+                addItemRow.appendChild(addItemCell);
+                budgetTableBody.appendChild(addItemRow);
+            });
+        }
+
+        function rerender() {
+            renderBudgetTable();
+            updateTotal();
+        }
+
+        addCategoryBtn.onclick = () => {
+            budgetData.push({ category: 'Nueva Categoría', items: [{ costCenter: 'Nuevo Concepto', amount: 0 }] });
+            rerender();
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            rerender();
+
+            const ctx = document.getElementById('ganttChart').getContext('2d');
+            const chartData = {
+                labels: ['Fases del Proyecto'],
+                datasets: phaseData.map(phase => ({
+                    label: `Fase ${phase.id + 1}: ${phase.title.split(':')[1].trim()}`,
+                    data: [[ Date.parse(phase.start), Date.parse(phase.end) ]],
+                    backgroundColor: phase.color,
+                    borderColor: phase.color.replace('0.7', '1'),
+                    borderWidth: 1,
+                    barPercentage: 0.6,
+                    borderSkipped: false,
+                }))
+            };
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: chartData,
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (event, elements) => {
+                        if (elements.length > 0) {
+                            const clickedPhaseIndex = elements[0].datasetIndex;
+                            updateDetails(clickedPhaseIndex);
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'time',
+                            time: { unit: 'month', tooltipFormat: 'MMM yyyy', displayFormats: { month: 'MMM yy' } },
+                            min: '2025-07-15', max: '2026-11-15',
+                            grid: { display: true, color: 'rgba(200, 200, 200, 0.2)' },
+                            ticks: { autoSkip: true, maxTicksLimit: 10 }
+                        },
+                        y: { display: false, stacked: true, grid: { display: false } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            enabled: true,
+                            callbacks: {
+                                title: (context) => context[0].dataset.label,
+                                label: (context) => {
+                                    const start = new Date(context.raw[0]);
+                                    const end = new Date(context.raw[1]);
+                                    const formatOptions = { year: 'numeric', month: 'short' };
+                                    return `Duración: ${start.toLocaleDateString('es-ES', formatOptions)} - ${end.toLocaleDateString('es-ES', formatOptions)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            updateDetails(0);
+        });
+
+    </script>
+</body>
+</html>
+
